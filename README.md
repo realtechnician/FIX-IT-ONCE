@@ -34,3 +34,17 @@ Search matches the problem, solution, and alternate phrases without case sensiti
 - Production TypeScript check and Vite build passed.
 
 Expanded folder file targets were adapted to avoid overlapping tap targets. Original artwork, glass structure, presets, and keyboard interactions are retained.
+
+## Private account sync
+
+The GitHub Pages app uses Supabase email/password authentication, the `fix_it_once_fixes` table, and the private `fix-it-once-photos` bucket. Only the publishable browser key is in the frontend. Ownership policies restrict both rows and files to the authenticated user. The applied schema is recorded in `supabase/schema.sql`.
+
+Create an account in the app, confirm the email, and use the same account on each device. On each device with existing fixes, sign in and choose **Copy local fixes to account**. This copies personal entries and photos without deleting the local originals or replacing same-ID account entries. Untouched sample entries stay local.
+
+Account saves require internet and are committed to the server before success is shown. Libraries refresh on focus, reconnection, and every 30 seconds while visible. Refresh is also available manually. Each account has a separate IndexedDB cache for offline reading; local-only entries remain in their original store. Signing out switches back to that local library. Offline account edits remain in the form if saving fails; there is no offline write queue. Competing edits use revision checks and show a conflict rather than overwriting another device. Use Refresh after closing a stale edit form.
+
+Auth configuration: Site URL and allowed redirect URL must include `https://realtechnician.github.io/FIX-IT-ONCE/`. A browser's app login is separate from your Supabase dashboard login. Supabase's built-in email service has recipient and rate limits; broader use may require configuring your own SMTP service.
+
+### Sync verification
+
+`tests/cloud-verification.ts` runs against temporary, confirmed test accounts, created only for verification and removed afterward. Supply `SYNC_TEST_PASSWORD` and run with Node 22.18+ or Node 26. The test verifies independent device sessions, identical photo bytes, reloading edited solutions, stale-edit rejection, cross-account row and photo isolation, and deletion propagation. It does not contain account passwords or privileged keys.

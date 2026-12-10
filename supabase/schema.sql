@@ -8,6 +8,7 @@ create table public.fix_it_once_fixes (
  photo_path text,
  updated bigint not null,
  revision integer not null default 1,
+ mutation_id uuid,
  primary key(owner_id,id),
  constraint own_photo check(photo_path is null or photo_path like owner_id::text || '/%')
 );

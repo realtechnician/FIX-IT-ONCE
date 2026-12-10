@@ -1,4 +1,4 @@
-export type Fix = {id:string; problem:string; solution:string; phrases:string; folder:string; photo?:Blob; updated:number; example?:boolean; revision?:number; photoPath?:string};
+export type Fix = {id:string; problem:string; solution:string; phrases:string; folder:string; photo?:Blob; updated:number; example?:boolean; revision?:number; photoPath?:string; mutationToken?:string};
 const examples:Fix[] = [
 {id:'display',problem:'Monitor has a black screen',solution:'1. Turn off the monitor and unplug its power cable.\n2. Disconnect and firmly reconnect the HDMI cable at both ends.\n3. Plug the monitor back in and select the correct HDMI input.\n\nThe loose HDMI connection was the culprit. No need to restart the computer.',phrases:'no signal, display not working, blank monitor',folder:'Tech & devices',updated:3,example:true},
 {id:'wifi',problem:'Wi-Fi connected, but nothing loads',solution:'Unplug the router for 30 seconds, then reconnect it. Wait two minutes before connecting again. This cleared the stuck connection.',phrases:'internet down, offline, router',folder:'Tech & devices',updated:2,example:true},
@@ -12,3 +12,16 @@ export async function removeFix(id:string){const db=await dbPromise;await new Pr
 
 export async function readAccountCache(owner:string):Promise<Fix[]>{const db=await dbPromise;return new Promise((resolve,reject)=>{const t=db.transaction('settings');const r=t.objectStore('settings').get('account:'+owner);r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error)})}
 export async function writeAccountCache(owner:string,fixes:Fix[]){const db=await dbPromise;return new Promise<void>((resolve,reject)=>{const t=db.transaction('settings','readwrite');t.objectStore('settings').put(fixes,'account:'+owner);t.oncomplete=()=>resolve();t.onerror=()=>reject(t.error)})}
+
+// Upgrade each account cache lazily. Queue and cached fixes commit atomically.
+export async function mutateAccount(owner:string,change:(state:import('./offline').AccountState)=>import('./offline').AccountState):Promise<import('./offline').AccountState>{
+ const db=await dbPromise;
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction('settings','readwrite');const store=tx.objectStore('settings');
+  let result:import('./offline').AccountState;
+  const apply=(state:import('./offline').AccountState)=>{try{result=change(state);store.put(result,'offline:'+owner)}catch(e){tx.abort();reject(e)}};
+  const request=store.get('offline:'+owner);
+  request.onsuccess=()=>{if(request.result)apply(request.result);else{const legacy=store.get('account:'+owner);legacy.onsuccess=()=>apply({base:legacy.result||[],pending:[]})}};
+  tx.oncomplete=()=>resolve(result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Local save was interrupted.'));
+ });
+}
